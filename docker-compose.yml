@@ -1,0 +1,10 @@
+services:
+  downloader:
+    build: .
+    container_name: invite-downloader
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/app/data
+      - ./downloads:/app/downloads

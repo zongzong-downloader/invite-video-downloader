@@ -1,0 +1,27 @@
+# Runtime data and secrets: never commit
+data/
+downloads/
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+admin_token.txt
+notifications.jsonl
+
+# Local environments and downloaded helper binaries
+.venv/
+bin/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/

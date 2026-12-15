@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: invite-video-downloader
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: APPROVED_TOKEN_HASHES
+        sync: false
+      - key: ADMIN_TOKEN
+        generateValue: true
