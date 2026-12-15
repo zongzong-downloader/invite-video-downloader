@@ -1,0 +1,37 @@
+"""Static frontend served by the backend; no token is persisted in browser."""
+
+HTML = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>邀請制影片下載</title>
+<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.6}
+label{display:block;margin-top:14px;font-weight:600}input,select{width:100%;padding:10px;margin-top:4px;box-sizing:border-box}
+button{margin-top:18px;padding:12px 20px;width:100%;font-size:16px;cursor:pointer}
+button:disabled{cursor:wait;opacity:.65}#msg{margin-top:16px;white-space:pre-wrap}</style></head><body>
+<h1>邀請制影片下載</h1>
+<p>一人一組專屬權杖，不用設密碼，權杖不會過期。第一次使用需等管理員通過。</p>
+<label>你的名字<input id="name" autocomplete="name"></label>
+<label>權杖<input id="token" autocomplete="off"></label>
+<label>影片連結<input id="url" placeholder="貼上 IG / YouTube / TikTok 等公開影片連結"></label>
+<label>匯出類型<select id="kind">
+<option value="video">影片</option><option value="audio">音頻</option>
+<option value="subtitle">字幕</option></select></label>
+<label>格式<select id="fmt"></select></label>
+<button id="go">開始下載</button><div id="msg" role="status"></div>
+<script>
+const formats={video:['mp4','mkv','webm','mov'],audio:['mp3','m4a','opus','wav','flac'],subtitle:['srt','vtt','ass']};
+const kindEl=document.getElementById('kind'),fmtEl=document.getElementById('fmt'),msg=document.getElementById('msg'),go=document.getElementById('go');
+function fill(){fmtEl.replaceChildren(...formats[kindEl.value].map(f=>{const o=document.createElement('option');o.value=f;o.textContent=f;return o}))}
+kindEl.onchange=fill;fill();
+go.onclick=async()=>{
+  go.disabled=true;msg.textContent='處理中，請稍等…（免費主機第一次喚醒可能要等約一分鐘）';
+  const body={name:document.getElementById('name').value,token:document.getElementById('token').value.trim(),url:document.getElementById('url').value.trim(),kind:kindEl.value,format:fmtEl.value};
+  try{
+    const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok){msg.textContent=d.error||'失敗';return}
+    const link=document.createElement('a');link.href=d.download_url;link.textContent='點此下載檔案';
+    msg.replaceChildren(document.createTextNode('完成：'+d.filename+'\\n'),link);
+  }catch(e){msg.textContent='連線失敗，請稍後再試'}
+  finally{go.disabled=false}
+};
+</script></body></html>"""
