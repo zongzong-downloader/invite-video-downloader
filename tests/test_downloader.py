@@ -174,6 +174,32 @@ class DownloaderTests(unittest.TestCase):
             self.assertEqual(extractor.version(), "2026.12.12")
             self.assertEqual(run.call_count, 1)
 
+    def test_frontend_script_is_valid_javascript(self):
+        # Regression: a Python string turned the JS escape '\n' into a real
+        # newline inside a JS string literal, so the whole inline script
+        # failed to parse: the format list stayed empty and the download
+        # button did nothing. The script must reach the browser verbatim.
+        import re
+        import shutil
+        import subprocess
+
+        from downloader.frontend import HTML
+
+        self.assertIn('<option value="mp4">mp4</option>', HTML)
+        script = re.search(r"<script>(.*)</script>", HTML, re.S).group(1)
+        self.assertIn(r"'\n'", script)
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node not available for JS syntax check")
+        script_path = self.base / "frontend.js"
+        script_path.write_text(script, encoding="utf-8")
+        result = subprocess.run(
+            [node, "--check", str(script_path)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_rate_limiter_and_seed_parser(self):
         limiter = RateLimiter(limit=2, window_seconds=60)
         limiter.record_failure("1.2.3.4")
