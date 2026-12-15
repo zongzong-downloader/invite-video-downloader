@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 — 2026-12-15
+
+- Fixed a dead frontend: the inline JavaScript was embedded in a plain
+  Python string, so the JS escape `'\n'` became a real newline inside a JS
+  string literal. The whole script failed to parse, the format list stayed
+  empty, and the download button did nothing.
+- The frontend HTML is now a raw string, the format select ships with
+  default options in markup, and a regression test syntax-checks the
+  inline script with `node --check` when node is available.
+
 ## 1.2.0 — 2026-12-15
 
 - Worker-queue architecture: Render accepts and queues jobs; the assistant's

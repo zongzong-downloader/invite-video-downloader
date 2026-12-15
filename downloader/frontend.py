@@ -1,6 +1,11 @@
 """Static frontend served by the backend; no token is persisted in browser."""
 
-HTML = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+# Raw string: the inline JavaScript contains backslash escapes (e.g. '\n')
+# that must reach the browser verbatim. A plain Python string would turn
+# '\n' into a real newline inside a JS string literal, which is a syntax
+# error that silently kills the whole script (empty format list, dead
+# button). See docs/INCIDENTS.md, 2026-12-15 frontend entry.
+HTML = r"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>邀請制影片下載</title>
 <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.6}
@@ -15,7 +20,9 @@ button:disabled{cursor:wait;opacity:.65}#msg{margin-top:16px;white-space:pre-wra
 <label>匯出類型<select id="kind">
 <option value="video">影片</option><option value="audio">音頻</option>
 <option value="subtitle">字幕</option></select></label>
-<label>格式<select id="fmt"></select></label>
+<label>格式<select id="fmt">
+<option value="mp4">mp4</option><option value="mkv">mkv</option>
+<option value="webm">webm</option><option value="mov">mov</option></select></label>
 <button id="go">開始下載</button><div id="msg" role="status"></div>
 <script>
 const formats={video:['mp4','mkv','webm','mov'],audio:['mp3','m4a','opus','wav','flac'],subtitle:['srt','vtt','ass']};
@@ -45,7 +52,7 @@ go.onclick=async()=>{
     }
     if(!r.ok){msg.textContent=d.error||'失敗';return}
     const link=document.createElement('a');link.href=d.download_url;link.textContent='點此下載檔案';
-    msg.replaceChildren(document.createTextNode('完成：'+d.filename+'\\n'),link);
+    msg.replaceChildren(document.createTextNode('完成：'+d.filename+'\n'),link);
   }catch(e){msg.textContent='連線失敗，請稍後再試'}
   finally{go.disabled=false}
 };

@@ -3,6 +3,24 @@
 Purpose: record what actually happened, separate evidence from hypotheses,
 and turn each failure into a check or rule. Newest first.
 
+## 2026-12-15 — Frontend script dead on arrival (v1.2.1)
+
+- Evidence: the user opened the public page, filled name/token/URL, chose
+  audio, and reported no reaction; the format select was empty. Extracting
+  the inline script and running `node --check` reproduced a SyntaxError:
+  the JS escape `'\n'` had been turned into a real newline inside a JS
+  string literal because the HTML was a plain Python string. One bad
+  literal killed the entire script, so formats never populated and the
+  button had no handler. Backend health and API checks could not see this.
+- Fix: frontend HTML is now a Python raw string, the format select ships
+  with default options in markup, and a regression test runs
+  `node --check` on the extracted inline script.
+- Rule added: any release that touches the frontend must verify the page
+  in a real browser (format options populated, button reacts), not only
+  `/api/health` and API-level download checks. Also confirm the local
+  worker process is actually running before telling the user to try,
+  since queued jobs wait forever when it is down.
+
 ## 2026-12-15 — Worker queue solved YouTube 403 (v1.2.0)
 
 - User insight: fetch through the assistant computer's IP and return the
