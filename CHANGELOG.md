@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 — 2026-12-15
+
+- Added Chrome TLS impersonation (`--impersonate chrome`, via curl-cffi) so
+  extractor requests look like a real browser at the transport layer.
+- Removed the unsupported `tv_embedded` YouTube player client.
+- No YouTube account, cookies, or PO token are used.
+
 ## 1.1.1 — 2026-12-15
 
 - Fixed Render health-check timeouts during downloads: `/api/health` now

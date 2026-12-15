@@ -182,10 +182,12 @@ class YtDlpExtractor:
         command = [
             self._settings.ytdlp_bin,
             "--no-playlist",
+            "--impersonate",
+            "chrome",
             "--max-filesize",
             self._settings.max_file_size,
             "--extractor-args",
-            "youtube:player_client=default,android_vr,tv_embedded,web_safari",
+            "youtube:player_client=default,android_vr,web_safari",
             "--socket-timeout",
             "30",
             "--concurrent-fragments",
