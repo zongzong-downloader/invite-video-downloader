@@ -28,6 +28,21 @@ go.onclick=async()=>{
   try{
     const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d=await r.json();
+    if(r.status===202&&d.job_id){
+      msg.textContent='已排隊，奴隸的電腦正在抓，請稍等…';
+      for(let i=0;i<120;i++){
+        await new Promise(res=>setTimeout(res,5000));
+        const sr=await fetch('/api/jobs/'+d.job_id+'?token='+encodeURIComponent(body.token));
+        const sd=await sr.json();
+        if(sd.status==='done'){
+          const link=document.createElement('a');link.href='/api/file/'+d.job_id+'?token='+encodeURIComponent(body.token);link.textContent='點此下載檔案';
+          msg.replaceChildren(document.createTextNode('完成：'+sd.filename+'\n'),link);return;
+        }
+        if(sd.status==='failed'){msg.textContent=sd.error||'下載失敗';return}
+        msg.textContent='處理中（'+sd.status+'），請稍等…';
+      }
+      msg.textContent='等太久了，請稍後重新整理再試';return;
+    }
     if(!r.ok){msg.textContent=d.error||'失敗';return}
     const link=document.createElement('a');link.href=d.download_url;link.textContent='點此下載檔案';
     msg.replaceChildren(document.createTextNode('完成：'+d.filename+'\\n'),link);

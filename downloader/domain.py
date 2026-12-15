@@ -111,6 +111,7 @@ class JobRecord:
     filepath: str | None = None
     error: str | None = None
     created_at: str = ""
+    subtitle_lang: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,6 +165,7 @@ class JobRepository(Protocol):
     def get(self, job_id: int) -> JobRecord | None: ...
     def complete(self, job_id: int, filename: str, filepath: Path) -> None: ...
     def fail(self, job_id: int, error: str) -> None: ...
+    def claim_next_queued(self) -> JobRecord | None: ...
 
 
 class MediaExtractor(Protocol):

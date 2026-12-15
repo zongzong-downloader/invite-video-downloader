@@ -14,7 +14,7 @@ from .domain import TokenStatus
 from .http_app import Services, make_handler
 from .repositories import Database, SqliteJobRepository, SqliteTokenRepository
 from .security import AdminTokenProvider, RateLimiter, UrlValidator
-from .services import AdminService, DownloadService, TokenService
+from .services import AdminService, DownloadService, TokenService, WorkerQueueService
 
 
 def build_services(settings: Settings) -> Services:
@@ -40,6 +40,14 @@ def build_services(settings: Settings) -> Services:
             tokens=token_repository,
             jobs=job_repository,
             extractor=extractor,
+            url_validator=UrlValidator(settings.allow_fake_ip_dns),
+            notifier=notifier,
+            clock=clock,
+        ),
+        queue=WorkerQueueService(
+            settings=settings,
+            tokens=token_repository,
+            jobs=job_repository,
             url_validator=UrlValidator(settings.allow_fake_ip_dns),
             notifier=notifier,
             clock=clock,
@@ -88,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:
         services.admin.set_status(int(args[1]), status)
         print(status.value, args[1])
         return 0
+    if command == "worker":
+        from .worker import run_worker
+
+        return run_worker()
     if command == "update":
         print("yt-dlp", services.extractor.update(force=True))
         return 0
