@@ -3,6 +3,19 @@
 Purpose: record what actually happened, separate evidence from hypotheses,
 and turn each failure into a check or rule. Newest first.
 
+## 2026-12-15 — Worker queue solved YouTube 403 (v1.2.0)
+
+- User insight: fetch through the assistant computer's IP and return the
+  file through Render. The worker polls Render outbound, so no inbound port
+  or public IP on the assistant computer is required.
+- Evidence: public job 1 queued on Render, claimed by the local worker,
+  completed as `202612151904.mp3` (355,821 bytes), and downloaded back from
+  Render successfully. Chrome impersonation alone (v1.1.2) still returned
+  403, confirming the Render datacenter IP was the blocker, not User-Agent.
+- Operational limit: the worker is a process on the assistant computer; if
+  that VM restarts or the process dies, jobs stay queued until it is
+  restarted. There is no systemd user bus in this environment.
+
 ## 2026-12-15 — YouTube still returns 403 from Render datacenter IP
 
 - Evidence: after v1.1.1, health responded in about 0.4s, bad token was
