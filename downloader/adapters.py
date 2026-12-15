@@ -182,8 +182,6 @@ class YtDlpExtractor:
         command = [
             self._settings.ytdlp_bin,
             "--no-playlist",
-            "--impersonate",
-            "chrome",
             "--max-filesize",
             self._settings.max_file_size,
             "--extractor-args",
@@ -200,6 +198,8 @@ class YtDlpExtractor:
             "-o",
             str(job_dir / f"{base_name}.%(ext)s"),
         ]
+        if self._settings.impersonate_chrome:
+            command += ["--impersonate", "chrome"]
         command += strategy_for(request.kind).build_args(request)
         command.append(request.url)
         return command

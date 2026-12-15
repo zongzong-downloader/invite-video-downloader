@@ -46,6 +46,9 @@ class Settings:
     download_timeout_seconds: int = 900
     allow_fake_ip_dns: bool = False
     notify_webhook_url: str = ""
+    worker_mode: bool = False
+    worker_token_hash: str = ""
+    impersonate_chrome: bool = True
     approved_token_hashes: str = ""
     pending_token_hashes: str = ""
     revoked_token_hashes: str = ""
@@ -99,6 +102,9 @@ class Settings:
             ),
             allow_fake_ip_dns=os.environ.get("ALLOW_FAKE_IP_DNS", "") == "1",
             notify_webhook_url=os.environ.get("NOTIFY_WEBHOOK_URL", "").strip(),
+            worker_mode=os.environ.get("WORKER_MODE", "") == "1",
+            worker_token_hash=os.environ.get("WORKER_TOKEN_HASH", "").strip().lower(),
+            impersonate_chrome=os.environ.get("IMPERSONATE_CHROME", "1") == "1",
             approved_token_hashes=os.environ.get("APPROVED_TOKEN_HASHES", ""),
             pending_token_hashes=os.environ.get("PENDING_TOKEN_HASHES", ""),
             revoked_token_hashes=os.environ.get("REVOKED_TOKEN_HASHES", ""),

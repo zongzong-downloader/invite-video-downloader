@@ -19,7 +19,8 @@ from .domain import (
 )
 from .frontend import HTML
 from .security import AdminTokenProvider, RateLimiter
-from .services import AdminService, DownloadService, TokenService
+from .security import hash_token
+from .services import AdminService, DownloadService, TokenService, WorkerQueueService
 
 
 @dataclass
@@ -30,6 +31,7 @@ class Services:
     tokens: TokenService
     admin: AdminService
     downloads: DownloadService
+    queue: WorkerQueueService
     admin_auth: AdminTokenProvider
     rate_limiter: RateLimiter
 
@@ -108,6 +110,12 @@ def make_handler(services: Services) -> type[BaseHTTPRequestHandler]:
             if not services.admin_auth.matches(self.headers.get("X-Admin-Token", "")):
                 raise AuthError("管理員權杖錯誤")
 
+        def require_worker(self) -> None:
+            expected = services.settings.worker_token_hash
+            given = self.headers.get("X-Worker-Token", "")
+            if not expected or not given or hash_token(given) != expected:
+                raise AuthError("worker 權杖錯誤")
+
         # ---- routing ----------------------------------------------------------
         def do_OPTIONS(self) -> None:
             self.send_response(204)
@@ -142,6 +150,10 @@ def make_handler(services: Services) -> type[BaseHTTPRequestHandler]:
                             ]
                         },
                     )
+                elif parsed.path.startswith("/api/jobs/"):
+                    job_id = int(parsed.path.rsplit("/", 1)[-1])
+                    token = parse_qs(parsed.query).get("token", [""])[0]
+                    self.send_json(200, services.queue.status_for(token, job_id))
                 elif parsed.path.startswith("/api/file/"):
                     job_id = int(parsed.path.rsplit("/", 1)[-1])
                     token = parse_qs(parsed.query).get("token", [""])[0]
@@ -162,7 +174,11 @@ def make_handler(services: Services) -> type[BaseHTTPRequestHandler]:
         def do_POST(self) -> None:
             try:
                 parsed = urlparse(self.path)
-                payload = self.read_json()
+                payload = (
+                    {}
+                    if parsed.path.startswith("/api/worker/complete/")
+                    else self.read_json()
+                )
                 if parsed.path == "/api/admin/tokens":
                     self.require_admin()
                     record, plaintext = services.tokens.create_token(
@@ -181,6 +197,25 @@ def make_handler(services: Services) -> type[BaseHTTPRequestHandler]:
                     )
                     services.admin.set_status(int(payload.get("id")), status)
                     self.send_json(200, {"ok": True, "status": status.value})
+                elif parsed.path == "/api/worker/claim":
+                    self.require_worker()
+                    job = services.queue.claim()
+                    self.send_json(200, {"job": job})
+                elif parsed.path.startswith("/api/worker/complete/"):
+                    self.require_worker()
+                    job_id = int(parsed.path.rsplit("/", 1)[-1])
+                    filename = parse_qs(parsed.query).get("filename", [""])[0]
+                    length = int(self.headers.get("Content-Length") or 0)
+                    if length <= 0 or length > 2 * 1024 * 1024 * 1024:
+                        raise DomainError("bad_upload", "檔案大小不正確", 400)
+                    data = self.rfile.read(length)
+                    services.queue.complete(job_id, filename, data)
+                    self.send_json(200, {"ok": True})
+                elif parsed.path.startswith("/api/worker/fail/"):
+                    self.require_worker()
+                    job_id = int(parsed.path.rsplit("/", 1)[-1])
+                    services.queue.fail(job_id, str(payload.get("error") or "下載失敗"))
+                    self.send_json(200, {"ok": True})
                 elif parsed.path == "/api/download":
                     self._download(payload)
                 else:
@@ -208,6 +243,10 @@ def make_handler(services: Services) -> type[BaseHTTPRequestHandler]:
                 services.rate_limiter.record_failure(client)
                 raise
             request = ExportRequest.from_payload(payload)
+            if services.settings.worker_mode:
+                job_id = services.queue.enqueue(token, request)
+                self.send_json(202, {"job_id": job_id, "status": "queued"})
+                return
             result = services.downloads.download(token, request)
             self.send_json(
                 200,

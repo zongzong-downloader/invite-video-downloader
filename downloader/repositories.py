@@ -56,10 +56,16 @@ class Database:
                   filename TEXT,
                   filepath TEXT,
                   error TEXT,
-                  created_at TEXT NOT NULL
+                  created_at TEXT NOT NULL,
+                  subtitle_lang TEXT NOT NULL DEFAULT ''
                 );
                 """
             )
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+            if "subtitle_lang" not in cols:
+                conn.execute(
+                    "ALTER TABLE jobs ADD COLUMN subtitle_lang TEXT NOT NULL DEFAULT ''"
+                )
 
 
 def _token_from_row(row: sqlite3.Row) -> TokenRecord:
@@ -174,12 +180,22 @@ class SqliteJobRepository:
     def __init__(self, database: Database):
         self._db = database
 
-    def create(self, token_id: int, request: ExportRequest, now: str) -> JobRecord:
+    def create(
+        self, token_id: int, request: ExportRequest, now: str, queued: bool = False
+    ) -> JobRecord:
         with self._db.connect() as conn:
             cur = conn.execute(
-                "INSERT INTO jobs(token_id,url,kind,format,status,created_at) "
-                "VALUES(?,?,?,?, 'running', ?)",
-                (token_id, request.url, request.kind.value, request.format, now),
+                "INSERT INTO jobs(token_id,url,kind,format,status,created_at,subtitle_lang) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (
+                    token_id,
+                    request.url,
+                    request.kind.value,
+                    request.format,
+                    "queued" if queued else "running",
+                    now,
+                    request.subtitle_lang,
+                ),
             )
             job_id = cur.lastrowid
         job = self.get(job_id)
@@ -202,6 +218,7 @@ class SqliteJobRepository:
             filepath=row["filepath"],
             error=row["error"],
             created_at=row["created_at"],
+            subtitle_lang=row["subtitle_lang"] if "subtitle_lang" in row.keys() else "",
         )
 
     def complete(self, job_id: int, filename: str, filepath: Path) -> None:
@@ -217,3 +234,20 @@ class SqliteJobRepository:
                 "UPDATE jobs SET status='failed', error=? WHERE id=?",
                 (error[-800:], job_id),
             )
+
+
+    def claim_next_queued(self) -> JobRecord | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM jobs WHERE status='queued' ORDER BY id LIMIT 1"
+            ).fetchone()
+            if not row:
+                return None
+            cur = conn.execute(
+                "UPDATE jobs SET status='running' WHERE id=? AND status='queued'",
+                (row["id"],),
+            )
+            if cur.rowcount != 1:
+                return None
+            job_id = row["id"]
+        return self.get(job_id)

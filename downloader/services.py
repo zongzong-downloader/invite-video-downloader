@@ -206,3 +206,81 @@ class DownloadService:
         if not path.exists():
             raise NotFoundError("檔案已不存在")
         return path, job.filename
+
+
+class WorkerQueueService:
+    """Render-side queue: the assistant's computer polls outbound, downloads
+    through its own IP, and uploads the finished file back. Render never
+    needs an inbound connection to the worker."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        tokens: TokenRepository,
+        jobs: JobRepository,
+        url_validator: UrlValidator,
+        notifier: Notifier,
+        clock: Clock,
+    ):
+        self._settings = settings
+        self._tokens = tokens
+        self._jobs = jobs
+        self._url_validator = url_validator
+        self._notifier = notifier
+        self._clock = clock
+
+    def enqueue(self, token: TokenRecord, request: ExportRequest) -> int:
+        self._url_validator.validate(request.url)
+        job = self._jobs.create(token.id, request, self._clock.now_str(), queued=True)
+        self._notifier.notify(
+            "job_queued",
+            {"job_id": job.id, "token_id": token.id,
+             "host": UrlValidator.host_of(request.url),
+             "kind": request.kind.value, "format": request.format},
+        )
+        return job.id
+
+    def claim(self):
+        job = self._jobs.claim_next_queued()
+        if job is None:
+            return None
+        return {
+            "job_id": job.id,
+            "url": job.url,
+            "kind": job.kind.value,
+            "format": job.format,
+            "subtitle_lang": job.subtitle_lang,
+        }
+
+    def complete(self, job_id: int, filename: str, data: bytes) -> None:
+        job = self._jobs.get(job_id)
+        if job is None or job.status != "running":
+            raise NotFoundError("找不到工作")
+        safe_name = Path(filename).name
+        job_dir = self._settings.downloads_dir / str(job_id)
+        job_dir.mkdir(parents=True, exist_ok=True)
+        path = job_dir / safe_name
+        path.write_bytes(data)
+        self._jobs.complete(job_id, safe_name, path)
+        self._tokens.record_download(job.token_id, self._clock.now_str())
+        self._notifier.notify(
+            "download_completed",
+            {"job_id": job_id, "token_id": job.token_id, "via": "worker",
+             "bytes": len(data)},
+        )
+
+    def fail(self, job_id: int, error: str) -> None:
+        self._jobs.fail(job_id, error)
+        self._notifier.notify("download_failed", {"job_id": job_id, "via": "worker"})
+
+    def status_for(self, plaintext_token: str, job_id: int) -> dict:
+        token = self._tokens.get_by_hash(hash_token(plaintext_token.strip()))
+        job = self._jobs.get(job_id)
+        if token is None or job is None or job.token_id != token.id:
+            raise NotFoundError("找不到工作")
+        return {
+            "job_id": job.id,
+            "status": job.status,
+            "filename": job.filename,
+            "error": job.error,
+        }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 — 2026-12-15
+
+- Worker-queue architecture: Render accepts and queues jobs; the assistant's
+  computer polls outbound, downloads through its own IP (which YouTube
+  accepts, unlike Render's datacenter IP), and uploads the file back to
+  Render for delivery. No inbound port on the worker is required.
+- Frontend polls job status; worker endpoints require a dedicated worker
+  token whose SHA-256 hash is configured on Render.
+
 ## 1.1.2 — 2026-12-15
 
 - Added Chrome TLS impersonation (`--impersonate chrome`, via curl-cffi) so
