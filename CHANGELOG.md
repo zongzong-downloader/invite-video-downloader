@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.2 — 2026-12-16
+
+- Worker-only fix: the worker now allows fake-IP DNS (198.18.0.0/15) by
+  default, because the worker host resolves public names through a fake-IP
+  proxy. Restarting the worker without `ALLOW_FAKE_IP_DNS=1` made the SSRF
+  guard reject instagram.com as an internal address. Set
+  `ALLOW_FAKE_IP_DNS=0` on hosts with normal DNS. No Render redeploy is
+  required for this change; Render stays on 1.2.1 until the next deploy.
+
 ## 1.2.1 — 2026-12-15
 
 - Fixed a dead frontend: the inline JavaScript was embedded in a plain

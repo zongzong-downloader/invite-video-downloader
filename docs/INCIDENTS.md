@@ -3,6 +3,24 @@
 Purpose: record what actually happened, separate evidence from hypotheses,
 and turn each failure into a check or rule. Newest first.
 
+## 2026-12-16 — Queued forever, then SSRF false positive (v1.2.2)
+
+- Evidence: at 00:26 the user's Instagram audio job sat in `queued`. The
+  worker process restarted at 20:47 was no longer running and its log had
+  no error, consistent with the VM/process being replaced. After restart
+  it claimed the job but failed it with “不允許抓取內部網路位址”:
+  the worker host resolves www.instagram.com to 198.18.44.21 (fake-IP DNS
+  proxy, 198.18.0.0/15), and the restart had omitted `ALLOW_FAKE_IP_DNS=1`.
+- Fix: worker allows fake-IP DNS by default (`ALLOW_FAKE_IP_DNS=0`
+  disables), with a regression test mocking fake-IP resolution. The
+  running worker was restarted with the allowance and validation of the
+  user's Instagram URL passes; the failed job must be resubmitted.
+- Rule added: required runtime flags belong in code defaults or a launcher
+  script, not in the operator's memory. Before telling the user to retry,
+  confirm the worker process is alive; a queued job with no worker waits
+  forever. Longer term the worker needs supervision/auto-restart instead
+  of a bare nohup process.
+
 ## 2026-12-15 — Frontend script dead on arrival (v1.2.1)
 
 - Evidence: the user opened the public page, filled name/token/URL, chose
