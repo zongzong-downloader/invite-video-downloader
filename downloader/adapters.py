@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 import time
 import urllib.request
 from datetime import datetime
@@ -85,8 +86,19 @@ class YtDlpExtractor:
     def __init__(self, settings: Settings, notifier: Notifier):
         self._settings = settings
         self._notifier = notifier
+        self._version_cache: str | None = None
+        self._update_lock = threading.Lock()
+        self._updating = False
 
-    def version(self) -> str:
+    def version(self, refresh: bool = False) -> str:
+        """Cached version lookup.
+
+        Health checks must never spawn yt-dlp: on a 0.1-vCPU free instance
+        that subprocess can exceed Render's 5-second health-check timeout
+        while a download is running, causing the instance to be restarted.
+        """
+        if self._version_cache is not None and not refresh:
+            return self._version_cache
         try:
             result = subprocess.run(
                 [self._settings.ytdlp_bin, "--version"],
@@ -94,9 +106,10 @@ class YtDlpExtractor:
                 text=True,
                 timeout=30,
             )
-            return result.stdout.strip() or "unknown"
+            self._version_cache = result.stdout.strip() or "unknown"
         except Exception:
-            return "unknown"
+            self._version_cache = "unknown"
+        return self._version_cache
 
     def update(self, force: bool = False) -> str:
         settings = self._settings
@@ -114,7 +127,7 @@ class YtDlpExtractor:
             text=True,
             timeout=600,
         )
-        after = self.version()
+        after = self.version(refresh=True)
         if result.returncode != 0 or after == "unknown":
             if before != "unknown":
                 subprocess.run(
@@ -124,7 +137,7 @@ class YtDlpExtractor:
                     timeout=600,
                 )
             self._notifier.notify("ytdlp_update_failed", {"before": before})
-            return self.version()
+            return self.version(refresh=True)
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         settings.last_update_file.write_text(str(time.time()), encoding="utf-8")
         if after != before:
@@ -132,6 +145,36 @@ class YtDlpExtractor:
                 "ytdlp_updated", {"before": before, "after": after}
             )
         return after
+
+    def schedule_update(self, force: bool = False) -> bool:
+        """Run the heavy pip update off the request path, at most one at a time."""
+        with self._update_lock:
+            if self._updating:
+                return False
+            self._updating = True
+
+        def run() -> None:
+            try:
+                self.update(force=force)
+            except Exception as exc:
+                self._notifier.notify(
+                    "ytdlp_update_failed", {"error": type(exc).__name__}
+                )
+            finally:
+                with self._update_lock:
+                    self._updating = False
+
+        threading.Thread(target=run, daemon=True, name="ytdlp-updater").start()
+        return True
+
+    def start_background_updater(self) -> None:
+        def loop() -> None:
+            time.sleep(60)
+            while True:
+                self.schedule_update()
+                time.sleep(24 * 3600)
+
+        threading.Thread(target=loop, daemon=True, name="ytdlp-scheduler").start()
 
     def _build_command(
         self, request: ExportRequest, job_dir: Path, base_name: str
@@ -145,6 +188,13 @@ class YtDlpExtractor:
             "youtube:player_client=default,android_vr,tv_embedded,web_safari",
             "--socket-timeout",
             "30",
+            "--concurrent-fragments",
+            "1",
+            "--buffer-size",
+            "16K",
+            "--http-chunk-size",
+            "1M",
+            "--no-mtime",
             "-o",
             str(job_dir / f"{base_name}.%(ext)s"),
         ]
@@ -164,12 +214,11 @@ class YtDlpExtractor:
                 timeout=self._settings.download_timeout_seconds,
             )
 
-        self.update()
+        # Never run pip inside a user request: it starves the tiny free-tier
+        # CPU and trips the platform health check. The background updater
+        # keeps yt-dlp current; a failure schedules a forced update so the
+        # next attempt uses the newest extractor protocol.
         result = attempt()
-        if result.returncode != 0:
-            # The platform protocol may have changed: update once, retry once.
-            self.update(force=True)
-            result = attempt()
 
         files = [
             path
@@ -177,8 +226,9 @@ class YtDlpExtractor:
             if path.is_file() and not path.name.endswith((".part", ".ytdl"))
         ]
         if result.returncode != 0 or not files:
+            self.schedule_update(force=True)
             error = (result.stderr or result.stdout or "下載失敗").strip()[-800:]
-            raise DownloadError(error)
+            raise DownloadError(error + "\n已觸發抓取協議更新，稍後再試一次可能就好了")
 
         chosen = next(
             (path for path in files if path.suffix.lstrip(".") == request.format),

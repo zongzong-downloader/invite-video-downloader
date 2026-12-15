@@ -17,7 +17,8 @@ class ExportStrategy(Protocol):
 
 class VideoExportStrategy:
     def build_args(self, request: ExportRequest) -> list[str]:
-        args = ["-f", "bv*+ba/b"]
+        # Cap at 1080p: free-tier CPU/RAM/bandwidth are the binding limits.
+        args = ["-f", "bv*[height<=1080]+ba/b[height<=1080]/b"]
         if request.format == "mov":
             args += ["--recode-video", "mov"]
         else:
