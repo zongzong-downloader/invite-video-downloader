@@ -1,0 +1,167 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from downloader.config import Settings, parse_seed_hashes
+from downloader.domain import (
+    AuthError,
+    ExportKind,
+    ExportRequest,
+    PendingApprovalError,
+    TokenStatus,
+    ValidationError,
+)
+from downloader.repositories import Database, SqliteJobRepository, SqliteTokenRepository
+from downloader.security import RateLimiter, UrlValidator, hash_token
+from downloader.services import AdminService, DownloadService, TokenService
+from downloader.strategies import strategy_for
+
+
+class FakeClock:
+    def now_str(self):
+        return "2026-12-15 18:30:00"
+
+    def file_base_name(self):
+        return "202612151830"
+
+
+class FakeNotifier:
+    def __init__(self):
+        self.events = []
+
+    def notify(self, event, payload):
+        self.events.append((event, payload))
+
+
+class FakeExtractor:
+    def version(self):
+        return "test"
+
+    def update(self, force=False):
+        return "test"
+
+    def extract(self, request, job_dir, base_name):
+        job_dir.mkdir(parents=True, exist_ok=True)
+        path = job_dir / f"{base_name}.{request.format}"
+        path.write_bytes(b"fake-media")
+        return path
+
+
+class DownloaderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.settings = Settings(base_dir=self.base, version="test")
+        self.clock = FakeClock()
+        self.notifier = FakeNotifier()
+        database = Database(self.settings.db_path)
+        self.token_repo = SqliteTokenRepository(database)
+        self.job_repo = SqliteJobRepository(database)
+        self.tokens = TokenService(self.token_repo, self.notifier, self.clock)
+        self.admin = AdminService(
+            self.token_repo, self.notifier, self.clock, self.settings
+        )
+        self.downloads = DownloadService(
+            settings=self.settings,
+            tokens=self.token_repo,
+            jobs=self.job_repo,
+            extractor=FakeExtractor(),
+            url_validator=UrlValidator(),
+            notifier=self.notifier,
+            clock=self.clock,
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_token_lifecycle_pending_notifies_once_then_approval_works(self):
+        record, plaintext = self.tokens.create_token("親友")
+        with self.assertRaises(PendingApprovalError):
+            self.tokens.require_approved(plaintext, "親友")
+        with self.assertRaises(PendingApprovalError):
+            self.tokens.require_approved(plaintext, "親友")
+        self.assertEqual(
+            [event for event, _ in self.notifier.events], ["approval_request"]
+        )
+        self.admin.set_status(record.id, TokenStatus.APPROVED)
+        approved = self.tokens.require_approved(plaintext, "親友")
+        self.assertEqual(approved.status, TokenStatus.APPROVED)
+
+    def test_wrong_and_revoked_tokens_are_rejected(self):
+        record, plaintext = self.tokens.create_token("親友")
+        with self.assertRaises(AuthError):
+            self.tokens.require_approved("inv_wrong", "x")
+        self.admin.set_status(record.id, TokenStatus.REVOKED)
+        with self.assertRaises(AuthError):
+            self.tokens.require_approved(plaintext, "親友")
+
+    def test_seed_precedence_does_not_downgrade_approved(self):
+        token_hash = hash_token("inv_example")
+        self.token_repo.seed("A", token_hash, TokenStatus.APPROVED, self.clock.now_str())
+        self.token_repo.seed("A", token_hash, TokenStatus.PENDING, self.clock.now_str())
+        self.assertEqual(
+            self.token_repo.get_by_hash(token_hash).status, TokenStatus.APPROVED
+        )
+        self.token_repo.seed("A", token_hash, TokenStatus.REVOKED, self.clock.now_str())
+        self.assertEqual(
+            self.token_repo.get_by_hash(token_hash).status, TokenStatus.REVOKED
+        )
+
+    def test_download_service_uses_fake_extractor_and_timestamp_name(self):
+        record, plaintext = self.tokens.create_token("大王")
+        self.admin.set_status(record.id, TokenStatus.APPROVED)
+        approved = self.tokens.require_approved(plaintext, "大王")
+        request = ExportRequest(
+            url="https://example.com/video", kind=ExportKind.AUDIO, format="mp3"
+        )
+        # Avoid DNS dependence in unit tests; URL validation has its own tests.
+        self.downloads._url_validator.validate = lambda url: url
+        result = self.downloads.download(approved, request)
+        self.assertEqual(result.filename, "202612151830.mp3")
+        path, filename = self.downloads.authorized_file(plaintext, result.job_id)
+        self.assertTrue(path.exists())
+        self.assertEqual(filename, "202612151830.mp3")
+
+    def test_export_request_validation(self):
+        with self.assertRaises(ValidationError):
+            ExportRequest.from_payload(
+                {"url": "https://example.com", "kind": "audio", "format": "mp4"}
+            )
+        request = ExportRequest.from_payload(
+            {"url": "https://example.com", "kind": "subtitle", "format": "srt"}
+        )
+        self.assertEqual(request.kind, ExportKind.SUBTITLE)
+
+    def test_strategies_build_expected_args(self):
+        video = strategy_for(ExportKind.VIDEO).build_args(
+            ExportRequest("https://example.com", ExportKind.VIDEO, "mov")
+        )
+        self.assertIn("--recode-video", video)
+        audio = strategy_for(ExportKind.AUDIO).build_args(
+            ExportRequest("https://example.com", ExportKind.AUDIO, "flac")
+        )
+        self.assertEqual(audio[:3], ["-x", "--audio-format", "flac"])
+        subs = strategy_for(ExportKind.SUBTITLE).build_args(
+            ExportRequest("https://example.com", ExportKind.SUBTITLE, "ass")
+        )
+        self.assertIn("--write-auto-subs", subs)
+
+    def test_url_validator_blocks_localhost_and_bad_scheme(self):
+        validator = UrlValidator()
+        with self.assertRaises(ValidationError):
+            validator.validate("file:///etc/passwd")
+        with self.assertRaises(ValidationError):
+            validator.validate("http://localhost:8765")
+
+    def test_rate_limiter_and_seed_parser(self):
+        limiter = RateLimiter(limit=2, window_seconds=60)
+        limiter.record_failure("1.2.3.4")
+        self.assertFalse(limiter.is_limited("1.2.3.4"))
+        limiter.record_failure("1.2.3.4")
+        self.assertTrue(limiter.is_limited("1.2.3.4"))
+        seeds = parse_seed_hashes("A:" + "a" * 64 + ",bad,B:" + "b" * 64)
+        self.assertEqual([label for label, _ in seeds], ["A", "B"])
+
+
+if __name__ == "__main__":
+    unittest.main()

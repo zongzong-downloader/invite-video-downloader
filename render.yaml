@@ -7,5 +7,13 @@ services:
     envVars:
       - key: APPROVED_TOKEN_HASHES
         sync: false
+      - key: PENDING_TOKEN_HASHES
+        sync: false
+      - key: REVOKED_TOKEN_HASHES
+        sync: false
+      - key: NOTIFY_WEBHOOK_URL
+        sync: false
+      - key: MAX_CONCURRENT_DOWNLOADS
+        value: "1"
       - key: ADMIN_TOKEN
         generateValue: true
