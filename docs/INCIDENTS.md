@@ -3,6 +3,21 @@
 Purpose: record what actually happened, separate evidence from hypotheses,
 and turn each failure into a check or rule. Newest first.
 
+## 2026-12-15 — YouTube still returns 403 from Render datacenter IP
+
+- Evidence: after v1.1.1, health responded in about 0.4s, bad token was
+  rejected, and an approved direct-MP4 download succeeded in about 8s with a
+  pure Taipei timestamp filename. The same approved token requesting YouTube
+  audio failed after about 39s with repeated HTTP 403 API-page errors and an
+  unsupported `tv_embedded` client warning; health stayed up afterwards.
+- Interpretation: the health-timeout defect is fixed, but YouTube is blocking
+  or challenging the Render datacenter IP / missing PO-token context. This is
+  separate from the earlier restart incident.
+- Next options, not yet implemented: add a maintained PO-token provider
+  sidecar, move the backend to Oracle Always Free or another host, or use a
+  user-approved cookies flow. Do not claim YouTube works on Render until a
+  real YouTube download succeeds there.
+
 ## 2026-12-15 — v1.1.0 download returned 502; health check timed out
 
 - Evidence: health and bad-token checks passed, then an approved direct-MP4
