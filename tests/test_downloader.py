@@ -200,6 +200,29 @@ class DownloaderTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_worker_allows_fake_ip_dns_by_default(self):
+        # Regression: the worker host resolves public names to 198.18.0.0/15
+        # fake IPs. Restarting the worker without ALLOW_FAKE_IP_DNS=1 made
+        # the SSRF guard reject instagram.com as an internal address and
+        # the queued job failed. The worker must allow fake-IP DNS by
+        # default while still blocking real private addresses.
+        import os
+        from unittest.mock import patch
+
+        from downloader.worker import allow_fake_ip_dns
+
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertTrue(allow_fake_ip_dns())
+        with patch.dict(os.environ, {"ALLOW_FAKE_IP_DNS": "0"}):
+            self.assertFalse(allow_fake_ip_dns())
+
+        fake = [(None, None, None, "", ("198.18.44.21", 0))]
+        with patch("downloader.security.socket.getaddrinfo", return_value=fake):
+            url = "https://www.instagram.com/share/example"
+            self.assertEqual(UrlValidator(True).validate(url), url)
+            with self.assertRaises(ValidationError):
+                UrlValidator(False).validate(url)
+
     def test_rate_limiter_and_seed_parser(self):
         limiter = RateLimiter(limit=2, window_seconds=60)
         limiter.record_failure("1.2.3.4")

@@ -19,6 +19,17 @@ from .domain import ExportKind, ExportRequest
 from .security import UrlValidator
 
 
+def allow_fake_ip_dns() -> bool:
+    """The worker host resolves public names through a fake-IP DNS proxy
+    (198.18.0.0/15), so instagram.com/youtube.com appear as benchmark-range
+    addresses. Without this allowance the SSRF guard rejects every public
+    URL as an internal address. Other private/loopback/link-local ranges
+    stay blocked. Set ALLOW_FAKE_IP_DNS=0 to disable on hosts with normal
+    DNS. See docs/INCIDENTS.md, 2026-12-16 worker entry.
+    """
+    return os.environ.get("ALLOW_FAKE_IP_DNS", "1") == "1"
+
+
 def _request(url: str, token: str, data: bytes | None = None,
              content_type: str = "application/json", timeout: int = 120) -> dict:
     request = urllib.request.Request(
@@ -42,7 +53,7 @@ def run_worker() -> int:
     clock = TaipeiClock(settings.timezone_name)
     notifier = CompositeNotifier([JsonlNotifier(settings.notify_log, clock)])
     extractor = YtDlpExtractor(settings, notifier)
-    validator = UrlValidator(settings.allow_fake_ip_dns)
+    validator = UrlValidator(allow_fake_ip_dns())
     print(f"worker polling {base_url}", flush=True)
     while True:
         try:
