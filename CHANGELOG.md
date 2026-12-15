@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1 — 2026-12-15
+
+- Fixed Render health-check timeouts during downloads: `/api/health` now
+  returns a cached yt-dlp version instead of spawning a subprocess.
+- Moved yt-dlp pip updates off the request path into a background updater;
+  a failed download schedules a forced protocol update.
+- Reduced free-tier load: single concurrent fragment, small buffers, and a
+  1080p video cap.
+- Suppressed broken-pipe noise from health-check probes.
+
 ## 1.1.0 — 2026-12-15
 
 - Refactored the monolith into layered modules using Ports & Adapters,

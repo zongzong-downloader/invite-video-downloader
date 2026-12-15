@@ -58,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     if command == "serve":
         services.admin_auth.token()  # create local admin token if needed
         services.admin.seed_from_environment()
+        services.extractor.version()  # warm cache before health checks arrive
+        services.extractor.start_background_updater()
         print(
             f"invite-downloader v{settings.version} on "
             f"http://{settings.host}:{settings.port} "

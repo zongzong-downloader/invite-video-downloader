@@ -40,6 +40,12 @@ class FakeExtractor:
     def update(self, force=False):
         return "test"
 
+    def schedule_update(self, force=False):
+        return True
+
+    def start_background_updater(self):
+        pass
+
     def extract(self, request, job_dir, base_name):
         job_dir.mkdir(parents=True, exist_ok=True)
         path = job_dir / f"{base_name}.{request.format}"
@@ -137,6 +143,7 @@ class DownloaderTests(unittest.TestCase):
             ExportRequest("https://example.com", ExportKind.VIDEO, "mov")
         )
         self.assertIn("--recode-video", video)
+        self.assertIn("height<=1080", video[1])
         audio = strategy_for(ExportKind.AUDIO).build_args(
             ExportRequest("https://example.com", ExportKind.AUDIO, "flac")
         )
@@ -152,6 +159,20 @@ class DownloaderTests(unittest.TestCase):
             validator.validate("file:///etc/passwd")
         with self.assertRaises(ValidationError):
             validator.validate("http://localhost:8765")
+
+    def test_ytdlp_version_is_cached_for_health_checks(self):
+        from unittest.mock import patch
+
+        from downloader.adapters import YtDlpExtractor
+
+        extractor = YtDlpExtractor(self.settings, self.notifier)
+        completed = type("Completed", (), {"stdout": "2026.12.12\n"})()
+        with patch(
+            "downloader.adapters.subprocess.run", return_value=completed
+        ) as run:
+            self.assertEqual(extractor.version(), "2026.12.12")
+            self.assertEqual(extractor.version(), "2026.12.12")
+            self.assertEqual(run.call_count, 1)
 
     def test_rate_limiter_and_seed_parser(self):
         limiter = RateLimiter(limit=2, window_seconds=60)

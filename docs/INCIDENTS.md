@@ -3,6 +3,25 @@
 Purpose: record what actually happened, separate evidence from hypotheses,
 and turn each failure into a check or rule. Newest first.
 
+## 2026-12-15 — v1.1.0 download returned 502; health check timed out
+
+- Evidence: health and bad-token checks passed, then an approved direct-MP4
+  download returned Render 502 and health briefly returned 502 before
+  recovering. Render logs showed no OOM, exit code, download event, or
+  yt-dlp update message. Events showed "HTTP health check failed (timed out
+  after 5 seconds)", instance restart at 18:25:59, and recovery at 18:26.
+  Logs also contained BrokenPipeError tracebacks from probe requests.
+- Root cause supported by evidence: `/api/health` spawned `yt-dlp --version`
+  on every check while download work saturated the free instance, so the
+  5-second health check timed out and Render restarted the instance. Memory
+  exhaustion was not supported by the logs.
+- Fix in v1.1.1: cache yt-dlp version and warm it before listening; move pip
+  updates to a background updater; reduce fragment concurrency/buffers; cap
+  video at 1080p; suppress broken-pipe probe noise.
+- Prevention: health endpoints must be O(1) and subprocess-free; release
+  verification must include a real approved download plus health checks
+  during/after it, and platform logs must be inspected before naming OOM.
+
 ## 2026-12-15 — Render YouTube retry outcome unknown after interruption
 
 - Evidence: the post-fix YouTube MP3 test request was interrupted before its

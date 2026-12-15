@@ -41,6 +41,16 @@ def make_handler(services: Services) -> type[BaseHTTPRequestHandler]:
         def log_message(self, *args):  # structured events are emitted by services
             pass
 
+        def handle_error(self, request, client_address):
+            # Health-check probes routinely close connections early; a broken
+            # pipe there is noise, not an application failure.
+            import sys
+
+            exc = sys.exc_info()[1]
+            if isinstance(exc, (BrokenPipeError, ConnectionResetError)):
+                return
+            super().handle_error(request, client_address)
+
         # ---- response helpers -------------------------------------------------
         def _headers(self, content_type: str, length: int) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
