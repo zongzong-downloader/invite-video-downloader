@@ -34,6 +34,8 @@ def sanitize_download_error(raw: str, url: str = "") -> str:
         hint = "這支影片可能沒有音軌，抓不到音頻；請改選影片格式。"
     elif "certificate_verify_failed" in low or "ssl" in low:
         hint = "抓取端網路憑證驗證失敗（worker 網路問題），不是你的連結壞掉；稍後再試或通知管理員。"
+    elif "403" in low or "forbidden" in low:
+        hint = "來源網站暫時拒絕抓取（HTTP 403），奴隸已自動換方式重試仍失敗；稍後再試一次，或換一條連結。"
     elif "412" in low or "precondition failed" in low:
         hint = "Bilibili 風控暫時擋下抓取（HTTP 412），稍後再試；大會員／地區限定內容不支援。"
     elif "unsupported url" in low:
@@ -262,6 +264,18 @@ class YtDlpExtractor:
             self._notifier.notify("impersonate_unavailable_degraded", {})
             command = self._build_command(request, job_dir, base_name,
                                           impersonate=False)
+            result = attempt()
+            raw = (result.stderr or "") + (result.stdout or "")
+        if result.returncode != 0 and ("403" in raw or "Forbidden" in raw):
+            # Source sites intermittently 403 one transport fingerprint;
+            # retry once with impersonation toggled before failing the job.
+            self._notifier.notify("http403_retry_toggle_impersonate", {})
+            for partial in job_dir.iterdir():
+                if partial.is_file():
+                    partial.unlink()
+            command = self._build_command(
+                request, job_dir, base_name,
+                impersonate="--impersonate" not in command)
             result = attempt()
 
         files = [

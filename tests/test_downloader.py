@@ -273,6 +273,27 @@ class DownloaderTests(unittest.TestCase):
         self.assertNotIn("Traceback", msg)
         self.assertIn("reel 原始連結", msg)
 
+    def test_http403_retries_with_impersonate_toggled(self):
+        from unittest.mock import patch
+        from downloader.adapters import YtDlpExtractor
+        extractor = YtDlpExtractor(self.settings, self.notifier)
+        job_dir = self.base / "job403"
+        seen = []
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            if len(seen) == 1:
+                return type("C", (), {"returncode": 1, "stdout": "",
+                    "stderr": "ERROR: unable to download video data: HTTP Error 403: Forbidden"})()
+            job_dir.mkdir(parents=True, exist_ok=True)
+            (job_dir / "202612161050.mp3").write_bytes(b"x")
+            return type("C", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        req = ExportRequest("https://example.com/v", ExportKind.AUDIO, "mp3")
+        with patch("downloader.adapters.subprocess.run", side_effect=fake_run):
+            out = extractor.extract(req, job_dir, "202612161050")
+        self.assertTrue(out.exists())
+        self.assertEqual(len(seen), 2)
+        self.assertNotEqual("--impersonate" in seen[0], "--impersonate" in seen[1])
+
     def test_normalize_media_url(self):
         from downloader.security import normalize_media_url
         self.assertEqual(
