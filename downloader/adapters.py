@@ -34,6 +34,8 @@ def sanitize_download_error(raw: str, url: str = "") -> str:
         hint = "這支影片可能沒有音軌，抓不到音頻；請改選影片格式。"
     elif "certificate_verify_failed" in low or "ssl" in low:
         hint = "抓取端網路憑證驗證失敗（worker 網路問題），不是你的連結壞掉；稍後再試或通知管理員。"
+    elif "412" in low or "precondition failed" in low:
+        hint = "Bilibili 風控暫時擋下抓取（HTTP 412），稍後再試；大會員／地區限定內容不支援。"
     elif "unsupported url" in low:
         hint = "這個連結類型不支援，請貼單支公開影片的連結，不要貼個人頁或搜尋頁。"
     elif "private" in low or "unavailable" in low or "404" in low:

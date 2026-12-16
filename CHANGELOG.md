@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 — 2026-12-16
+
+- Bilibili public videos verified and claimed: anonymous download via
+  yt-dlp's built-in BiliBili extractor (720p merged MP4 tested; formats
+  up to 1080p listed). URL canonicalization keeps ?p= part selection and
+  drops tracking params. HTTP 412 risk-control failures get a plain hint.
+  Premium/region-locked content is not supported.
+
 ## 1.3.0 — 2026-12-16
 
 - yt-dlp update rollback now reinstalls `yt-dlp[default,curl-cffi]==<ver>`

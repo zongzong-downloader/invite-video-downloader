@@ -116,4 +116,10 @@ def normalize_media_url(url: str) -> str:
             return f"https://www.instagram.com/{kind}/{m.group(2)}/"
     if host.endswith("tiktok.com") and "/video/" in parsed.path:
         return f"https://www.tiktok.com{parsed.path}"
+    if host.endswith("bilibili.com") and parsed.path.startswith("/video/"):
+        # Keep ?p= (multi-part selection), drop tracking params.
+        from urllib.parse import parse_qs
+        part = parse_qs(parsed.query).get("p", [""])[0]
+        base = f"https://www.bilibili.com{parsed.path.rstrip('/')}"
+        return f"{base}?p={part}" if part.isdigit() and part != "1" else base
     return url
