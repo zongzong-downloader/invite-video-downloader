@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.0 — 2026-12-16
+
+- yt-dlp update rollback now reinstalls `yt-dlp[default,curl-cffi]==<ver>`
+  instead of bare `yt-dlp==<ver>`, which stripped curl-cffi and broke
+  `--impersonate chrome`.
+- Missing/broken impersonation degrades gracefully: retry once without
+  `--impersonate` instead of failing the job.
+- Download errors are sanitized to the last ERROR line plus a
+  plain-language hint (login wall, no audio track, SSL, unsupported URL);
+  raw tracebacks are never shown to users.
+- Instagram/TikTok URLs are canonicalized (tracking params stripped,
+  /reels/ -> /reel/). Page wording now matches docs/TEST_MATRIX.md:
+  YouTube, TikTok, and IG public reel links are verified; IG share links
+  and private/login-gated content are not supported.
+- Queued jobs explain themselves after 2 minutes and at the 10-minute
+  poll limit instead of an endless spinner message.
+- `scripts/worker-watchdog.sh` restarts a silently-dead worker and logs
+  to data/watchdog.log; a 5-minute hook runs it and only wakes the agent
+  if restart fails.
+
 ## 1.2.2 — 2026-12-16
 
 - Worker-only fix: the worker now allows fake-IP DNS (198.18.0.0/15) by

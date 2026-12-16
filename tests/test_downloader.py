@@ -232,6 +232,58 @@ class DownloaderTests(unittest.TestCase):
         seeds = parse_seed_hashes("A:" + "a" * 64 + ",bad,B:" + "b" * 64)
         self.assertEqual([label for label, _ in seeds], ["A", "B"])
 
+    def test_update_rollback_keeps_ytdlp_extras(self):
+        # Regression: rollback installed bare yt-dlp==<ver>, stripping
+        # curl-cffi and breaking --impersonate chrome.
+        from unittest.mock import patch
+        from downloader.adapters import YtDlpExtractor
+        extractor = YtDlpExtractor(self.settings, self.notifier)
+        calls = []
+        def fake_run(cmd, **kw):
+            calls.append(cmd)
+            rc = 1 if "-U" in cmd else 0
+            return type("C", (), {"returncode": rc, "stdout": "", "stderr": ""})()
+        with patch.object(extractor, "version", side_effect=["2026.12.12", "unknown", "2026.12.12"]), \
+             patch("downloader.adapters.subprocess.run", side_effect=fake_run):
+            extractor.update(force=True)
+        self.assertIn("yt-dlp[default,curl-cffi]==2026.12.12", calls[-1])
+
+    def test_impersonate_failure_degrades_and_errors_are_sanitized(self):
+        from unittest.mock import patch
+        from downloader.adapters import YtDlpExtractor, sanitize_download_error
+        from downloader.domain import DownloadError
+        extractor = YtDlpExtractor(self.settings, self.notifier)
+        job_dir = self.base / "job1"
+        seen = []
+        def fake_run(cmd, **kw):
+            seen.append(cmd)
+            if "--impersonate" in cmd:
+                return type("C", (), {"returncode": 1, "stdout": "",
+                    "stderr": "ERROR: impersonate target chrome not available, curl_cffi missing"})()
+            job_dir.mkdir(parents=True, exist_ok=True)
+            (job_dir / "202612160900.mp4").write_bytes(b"x")
+            return type("C", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        req = ExportRequest("https://example.com/v", ExportKind.VIDEO, "mp4")
+        with patch("downloader.adapters.subprocess.run", side_effect=fake_run):
+            out = extractor.extract(req, job_dir, "202612160900")
+        self.assertTrue(out.exists())
+        self.assertNotIn("--impersonate", seen[-1])
+        msg = sanitize_download_error(
+            "Traceback (most recent call last):\nERROR: [Instagram] x: login required")
+        self.assertNotIn("Traceback", msg)
+        self.assertIn("reel 原始連結", msg)
+
+    def test_normalize_media_url(self):
+        from downloader.security import normalize_media_url
+        self.assertEqual(
+            normalize_media_url("https://www.instagram.com/reels/ABC123/?igsh=xyz"),
+            "https://www.instagram.com/reel/ABC123/")
+        self.assertEqual(
+            normalize_media_url("https://www.tiktok.com/@a/video/123?is_from_webapp=1"),
+            "https://www.tiktok.com/@a/video/123")
+        share = "https://www.instagram.com/share/xyz"
+        self.assertEqual(normalize_media_url(share), share)
+
 
 if __name__ == "__main__":
     unittest.main()

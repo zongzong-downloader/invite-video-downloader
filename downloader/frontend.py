@@ -14,9 +14,10 @@ button{margin-top:18px;padding:12px 20px;width:100%;font-size:16px;cursor:pointe
 button:disabled{cursor:wait;opacity:.65}#msg{margin-top:16px;white-space:pre-wrap}</style></head><body>
 <h1>邀請制影片下載</h1>
 <p>一人一組專屬權杖，不用設密碼，權杖不會過期。第一次使用需等管理員通過。</p>
+<p>已實測支援：YouTube 公開影片、TikTok 公開影片、IG 公開 reel（請貼 instagram.com/reel/... 原始連結，share 連結可能跳登入牆）、直接影片檔案連結。私人帳號與需登入內容不支援。</p>
 <label>你的名字<input id="name" autocomplete="name"></label>
 <label>權杖<input id="token" autocomplete="off"></label>
-<label>影片連結<input id="url" placeholder="貼上 IG / YouTube / TikTok 等公開影片連結"></label>
+<label>影片連結<input id="url" placeholder="貼上 YouTube / TikTok / IG reel 公開影片連結"></label>
 <label>匯出類型<select id="kind">
 <option value="video">影片</option><option value="audio">音頻</option>
 <option value="subtitle">字幕</option></select></label>
@@ -46,9 +47,9 @@ go.onclick=async()=>{
           msg.replaceChildren(document.createTextNode('完成：'+sd.filename+'\n'),link);return;
         }
         if(sd.status==='failed'){msg.textContent=sd.error||'下載失敗';return}
-        msg.textContent='處理中（'+sd.status+'），請稍等…';
+        msg.textContent=sd.status==='queued'&&i>=24?'排隊超過兩分鐘：抓取端可能離線，工作還在佇列裡，恢復後會自動處理；也可以稍後重新整理。':'處理中（'+sd.status+'），請稍等…';
       }
-      msg.textContent='等太久了，請稍後重新整理再試';return;
+      msg.textContent='等了十分鐘還沒完成：抓取端可能離線或影片太大。工作編號 '+d.job_id+' 還在佇列裡，稍後重新整理或重新送出；一直這樣請通知管理員。';return;
     }
     if(!r.ok){msg.textContent=d.error||'失敗';return}
     const link=document.createElement('a');link.href=d.download_url;link.textContent='點此下載檔案';
