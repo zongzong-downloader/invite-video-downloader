@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3 — 2026-12-16
+
+- HTTP 403 from a source site now retries once with impersonation toggled
+  before failing the job, with a plain-language hint if it still fails.
+
 ## 1.3.2 — 2026-12-16
 
 - Instagram share links verified working anonymously with impersonation
