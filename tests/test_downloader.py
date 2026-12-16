@@ -281,6 +281,12 @@ class DownloaderTests(unittest.TestCase):
         self.assertEqual(
             normalize_media_url("https://www.tiktok.com/@a/video/123?is_from_webapp=1"),
             "https://www.tiktok.com/@a/video/123")
+        self.assertEqual(
+            normalize_media_url("https://www.bilibili.com/video/BV13x41117TL/?spm_id_from=333&p=2"),
+            "https://www.bilibili.com/video/BV13x41117TL?p=2")
+        self.assertEqual(
+            normalize_media_url("https://m.bilibili.com/video/BV13x41117TL?p=1"),
+            "https://www.bilibili.com/video/BV13x41117TL")
         share = "https://www.instagram.com/share/xyz"
         self.assertEqual(normalize_media_url(share), share)
 
