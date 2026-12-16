@@ -29,7 +29,7 @@ def sanitize_download_error(raw: str, url: str = "") -> str:
     detail = detail.split("ERROR:", 1)[-1].strip()[:300]
     low = (raw or "").lower()
     if "login" in low or "accounts/login" in low:
-        hint = "這個連結需要登入才能看。IG 請改貼 reel 原始連結（instagram.com/reel/...），不要用 share 連結；私人帳號內容不支援。"
+        hint = "這個連結需要登入才能看。IG share 連結這次跳了登入牆，請改貼 reel 原始連結（instagram.com/reel/...）再試；私人帳號內容不支援。"
     elif "unable to obtain file audio codec" in low or "no audio" in low:
         hint = "這支影片可能沒有音軌，抓不到音頻；請改選影片格式。"
     elif "certificate_verify_failed" in low or "ssl" in low:
