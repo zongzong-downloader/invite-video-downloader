@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 — 2026-12-16
+
+- Instagram share links verified working anonymously with impersonation
+  (real MP3 download tested); earlier login-wall failures were caused by
+  the missing curl-cffi impersonation package, not the link type itself.
+  Page wording and error hints updated: share links usually work, fall
+  back to the /reel/ original link if a login wall appears.
+
 ## 1.3.1 — 2026-12-16
 
 - Bilibili public videos verified and claimed: anonymous download via
