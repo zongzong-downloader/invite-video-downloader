@@ -11,6 +11,7 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import urlparse
+import re
 
 from .domain import ValidationError
 
@@ -96,3 +97,23 @@ class RateLimiter:
     def record_failure(self, key: str) -> None:
         with self._guard:
             self._hits.setdefault(key, []).append(time.time())
+
+
+def normalize_media_url(url: str) -> str:
+    """Canonicalize share URLs that platforms gate behind login walls.
+
+    Instagram /reel/<code>/ with tracking query (and /reels/) extracts
+    anonymously, while /share/... redirects to /accounts/login/ for
+    anonymous clients (verified 2026-12-16). Strip tracking parameters
+    from known platforms; leave unknown URLs untouched.
+    """
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host.endswith("instagram.com"):
+        m = re.match(r"^/(reel|reels|p|tv)/([A-Za-z0-9_-]+)", parsed.path)
+        if m:
+            kind = "reel" if m.group(1) in ("reel", "reels") else m.group(1)
+            return f"https://www.instagram.com/{kind}/{m.group(2)}/"
+    if host.endswith("tiktok.com") and "/video/" in parsed.path:
+        return f"https://www.tiktok.com{parsed.path}"
+    return url

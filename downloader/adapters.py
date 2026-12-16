@@ -12,7 +12,38 @@ from zoneinfo import ZoneInfo
 
 from .config import Settings
 from .domain import DownloadError, ExportRequest, Notifier
+from .security import normalize_media_url
 from .strategies import strategy_for
+
+# Extras are load-bearing: [default] brings yt-dlp-ejs/deno helpers and
+# [curl-cffi] provides --impersonate chrome. Any install/rollback spec
+# without them silently breaks impersonation (see docs/INCIDENTS.md).
+YTDLP_SPEC = "yt-dlp[default,curl-cffi]"
+
+
+def sanitize_download_error(raw: str, url: str = "") -> str:
+    """Last ERROR line + plain-language hint; never leak tracebacks."""
+    lines = [ln.strip() for ln in (raw or "").splitlines() if ln.strip()]
+    errors = [ln for ln in lines if "ERROR" in ln and "Traceback" not in ln]
+    detail = errors[-1] if errors else "下載失敗"
+    detail = detail.split("ERROR:", 1)[-1].strip()[:300]
+    low = (raw or "").lower()
+    if "login" in low or "accounts/login" in low:
+        hint = "這個連結需要登入才能看。IG 請改貼 reel 原始連結（instagram.com/reel/...），不要用 share 連結；私人帳號內容不支援。"
+    elif "unable to obtain file audio codec" in low or "no audio" in low:
+        hint = "這支影片可能沒有音軌，抓不到音頻；請改選影片格式。"
+    elif "certificate_verify_failed" in low or "ssl" in low:
+        hint = "抓取端網路憑證驗證失敗（worker 網路問題），不是你的連結壞掉；稍後再試或通知管理員。"
+    elif "unsupported url" in low:
+        hint = "這個連結類型不支援，請貼單支公開影片的連結，不要貼個人頁或搜尋頁。"
+    elif "private" in low or "unavailable" in low or "404" in low:
+        hint = "影片可能是私人的、已刪除或地區限制，匿名抓不到。"
+    elif "impersonate" in low:
+        hint = "瀏覽器模擬元件暫時不可用，已自動降級重試仍失敗；稍後再試。"
+    else:
+        hint = "已觸發抓取協議更新，稍後再試一次可能就好了。"
+    return f"{detail}\n{hint}"
+
 
 
 class TaipeiClock:
@@ -122,7 +153,7 @@ class YtDlpExtractor:
                 pass
         before = self.version()
         result = subprocess.run(
-            [settings.pip_bin, "install", "-q", "-U", "yt-dlp[default,curl-cffi]"],
+            [settings.pip_bin, "install", "-q", "-U", YTDLP_SPEC],
             capture_output=True,
             text=True,
             timeout=600,
@@ -131,7 +162,7 @@ class YtDlpExtractor:
         if result.returncode != 0 or after == "unknown":
             if before != "unknown":
                 subprocess.run(
-                    [settings.pip_bin, "install", "-q", f"yt-dlp=={before}"],
+                    [settings.pip_bin, "install", "-q", f"{YTDLP_SPEC}=={before}"],
                     capture_output=True,
                     text=True,
                     timeout=600,
@@ -177,7 +208,8 @@ class YtDlpExtractor:
         threading.Thread(target=loop, daemon=True, name="ytdlp-scheduler").start()
 
     def _build_command(
-        self, request: ExportRequest, job_dir: Path, base_name: str
+        self, request: ExportRequest, job_dir: Path, base_name: str,
+        impersonate: bool | None = None,
     ) -> list[str]:
         command = [
             self._settings.ytdlp_bin,
@@ -198,10 +230,10 @@ class YtDlpExtractor:
             "-o",
             str(job_dir / f"{base_name}.%(ext)s"),
         ]
-        if self._settings.impersonate_chrome:
+        if self._settings.impersonate_chrome if impersonate is None else impersonate:
             command += ["--impersonate", "chrome"]
         command += strategy_for(request.kind).build_args(request)
-        command.append(request.url)
+        command.append(normalize_media_url(request.url))
         return command
 
     def extract(self, request: ExportRequest, job_dir: Path, base_name: str) -> Path:
@@ -221,6 +253,14 @@ class YtDlpExtractor:
         # keeps yt-dlp current; a failure schedules a forced update so the
         # next attempt uses the newest extractor protocol.
         result = attempt()
+        raw = (result.stderr or "") + (result.stdout or "")
+        if (result.returncode != 0 and "--impersonate" in command
+                and "impersonate" in raw.lower()):
+            # curl-cffi missing/broken must degrade, not fail the job.
+            self._notifier.notify("impersonate_unavailable_degraded", {})
+            command = self._build_command(request, job_dir, base_name,
+                                          impersonate=False)
+            result = attempt()
 
         files = [
             path
@@ -229,8 +269,8 @@ class YtDlpExtractor:
         ]
         if result.returncode != 0 or not files:
             self.schedule_update(force=True)
-            error = (result.stderr or result.stdout or "下載失敗").strip()[-800:]
-            raise DownloadError(error + "\n已觸發抓取協議更新，稍後再試一次可能就好了")
+            raise DownloadError(sanitize_download_error(
+                (result.stderr or "") + (result.stdout or ""), request.url))
 
         chosen = next(
             (path for path in files if path.suffix.lstrip(".") == request.format),

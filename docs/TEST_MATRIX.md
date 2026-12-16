@@ -1,0 +1,16 @@
+# Test matrix — verified support claims
+
+Last verified: 2026-12-16 (worker host, yt-dlp 2026.12.12, --impersonate chrome, anonymous, no account session/cookies)
+
+| Claim | Result | Evidence |
+|---|---|---|
+| YouTube public video/audio | PASS | Public job completed via worker queue 2026-12-15 (MP3 delivered from Render); extraction re-verified 2026-12-16 |
+| TikTok public video | PASS | @zachking public video downloaded as MP4 (4.45 MB) 2026-12-16. Without impersonation the worker host hits SSL cert failure; with impersonation it works. One earlier attempt stalled on CDN, retry succeeded |
+| Instagram public reel (canonical /reel/ URL) | PASS (video) | Public reel downloaded as MP4 (1.95 MB) 2026-12-16 anonymously. That reel had no audio track, so MP3 extraction correctly cannot work for it |
+| Instagram share URL (/share/...) | FAIL / unsupported | Redirects anonymous clients to login wall (observed 2026-12-15/16). Page now tells users to paste the /reel/ original link. URL normalizer strips tracking params from /reel/,/p/,/tv/ links |
+| Instagram oEmbed/embed | Metadata only | oEmbed returned 200 metadata; not a download path, not used |
+| Direct media file URL | PASS (2026-12-15) | Approved direct-MP4 download succeeded on Render. 2026-12-16 worker-host retest hit SSL cert failure from the fake-IP proxy for one sample host; not re-verified on worker |
+| Private / login-gated content | Unsupported by design | No user session/cookies are ever used |
+| Subtitles | Untested this round | Strategy exists; not re-verified 2026-12-16, do not claim |
+
+Rules: page wording must match this matrix. Re-run after yt-dlp major updates or platform breakage reports.

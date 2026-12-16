@@ -3,6 +3,25 @@
 Purpose: record what actually happened, separate evidence from hypotheses,
 and turn each failure into a check or rule. Newest first.
 
+## 2026-12-16 — Self-iteration: rollback stripped extras, IG claim corrected (v1.3.0)
+
+- Evidence: update() rollback installed bare `yt-dlp==<before>` without
+  `[default,curl-cffi]`, which would remove curl-cffi and break
+  `--impersonate chrome` after any failed update. Worker was found dead
+  again at iteration start. Anonymous tests: IG canonical /reel/ URL
+  downloaded fine (1.95 MB MP4; that reel has no audio track, so MP3
+  post-processing failed with ffprobe audio-codec error), IG /share/
+  redirects to login, TikTok public video downloaded (4.45 MB MP4) only
+  with impersonation (without it: SSL cert failure on worker host).
+- Fix: single YTDLP_SPEC constant for install+rollback, impersonate
+  degrade-retry, sanitized errors with hints, URL canonicalization,
+  honest page wording + docs/TEST_MATRIX.md, queued-timeout wording,
+  worker watchdog script + 5-minute hook (dry-run silent, enabled).
+- Rule added: optional-dependency extras are part of the dependency;
+  every install/rollback spec must carry them. Support claims live in
+  the test matrix, not in placeholder text. Watchdog pgrep must anchor
+  to `^python3 app.py worker` or it matches its own invoking shell.
+
 ## 2026-12-16 — Queued forever, then SSRF false positive (v1.2.2)
 
 - Evidence: at 00:26 the user's Instagram audio job sat in `queued`. The
