@@ -16,7 +16,9 @@ button:disabled{cursor:wait;opacity:.65}#msg{margin-top:16px;white-space:pre-wra
 <p>一人一組專屬權杖，不用設密碼，權杖不會過期。第一次使用需等管理員通過。</p>
 <p>已實測支援：YouTube 公開影片、Bilibili 公開影片、TikTok 公開影片、IG 公開 reel／share 連結（share 偶爾跳登入牆，失敗改貼 reel 原始連結）、直接影片檔案連結。私人帳號與需登入內容不支援。</p>
 <label>你的名字<input id="name" autocomplete="name"></label>
-<label>權杖<input id="token" autocomplete="off"></label>
+<label>權杖<input id="token" type="password" autocomplete="off"></label>
+<label style="font-weight:400"><input id="remember" type="checkbox" style="width:auto"> 記住我的名字與權杖（只存在這台裝置的瀏覽器裡，公用電腦請勿勾選）</label>
+<button id="clear" type="button" style="margin-top:8px">清除已記住的權杖</button>
 <label>影片連結<input id="url" placeholder="貼上 YouTube / Bilibili / TikTok / IG reel 公開影片連結"></label>
 <label>匯出類型<select id="kind">
 <option value="video">影片</option><option value="audio">音頻</option>
@@ -30,9 +32,13 @@ const formats={video:['mp4','mkv','webm','mov'],audio:['mp3','m4a','opus','wav',
 const kindEl=document.getElementById('kind'),fmtEl=document.getElementById('fmt'),msg=document.getElementById('msg'),go=document.getElementById('go');
 function fill(){fmtEl.replaceChildren(...formats[kindEl.value].map(f=>{const o=document.createElement('option');o.value=f;o.textContent=f;return o}))}
 kindEl.onchange=fill;fill();
+const nameEl=document.getElementById('name'),tokenEl=document.getElementById('token'),rememberEl=document.getElementById('remember');
+try{const saved=JSON.parse(localStorage.getItem('dl-remember')||'null');if(saved){nameEl.value=saved.name||'';tokenEl.value=saved.token||'';rememberEl.checked=true}}catch(e){}
+document.getElementById('clear').onclick=()=>{try{localStorage.removeItem('dl-remember')}catch(e){}nameEl.value='';tokenEl.value='';rememberEl.checked=false;msg.textContent='已清除這台裝置記住的名字與權杖。'};
 go.onclick=async()=>{
   go.disabled=true;msg.textContent='處理中，請稍等…（免費主機第一次喚醒可能要等約一分鐘）';
-  const body={name:document.getElementById('name').value,token:document.getElementById('token').value.trim(),url:document.getElementById('url').value.trim(),kind:kindEl.value,format:fmtEl.value};
+  const body={name:nameEl.value,token:tokenEl.value.trim(),url:document.getElementById('url').value.trim(),kind:kindEl.value,format:fmtEl.value};
+  try{if(rememberEl.checked){localStorage.setItem('dl-remember',JSON.stringify({name:body.name,token:body.token}))}else{localStorage.removeItem('dl-remember')}}catch(e){}
   try{
     const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d=await r.json();
